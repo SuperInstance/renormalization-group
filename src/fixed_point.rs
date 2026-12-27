@@ -39,12 +39,18 @@ impl FixedPoint {
 
     /// Count the number of relevant directions.
     pub fn n_relevant(&self) -> usize {
-        self.eigenvalues.iter().filter(|&&ev| ev > 1.0 + 1e-6).count()
+        self.eigenvalues
+            .iter()
+            .filter(|&&ev| ev > 1.0 + 1e-6)
+            .count()
     }
 
     /// Count the number of irrelevant directions.
     pub fn n_irrelevant(&self) -> usize {
-        self.eigenvalues.iter().filter(|&&ev| ev < 1.0 - 1e-6).count()
+        self.eigenvalues
+            .iter()
+            .filter(|&&ev| ev < 1.0 - 1e-6)
+            .count()
     }
 
     /// The number of relevant directions equals the codimension of the
@@ -86,11 +92,7 @@ pub fn find_fixed_point(
 
         if delta < tolerance {
             // Found fixed point; compute stability matrix
-            let jac = linalg::jacobian(
-                &|p| flow_eq.flow_step(p, 0),
-                &current,
-                1e-7,
-            );
+            let jac = linalg::jacobian(&|p| flow_eq.flow_step(p, 0), &current, 1e-7);
             // Symmetrize for eigenvalue computation
             let n = jac.len();
             let mut sym_jac = jac.clone();
@@ -102,9 +104,7 @@ pub fn find_fixed_point(
             }
             let eigenvalues = linalg::eigenvalues_symmetric(&sym_jac);
             let stable: Vec<bool> = eigenvalues.iter().map(|&ev| ev.abs() < 1.0).collect();
-            let param_names = (0..current.len())
-                .map(|i| format!("param_{}", i))
-                .collect();
+            let param_names = (0..current.len()).map(|i| format!("param_{}", i)).collect();
 
             return Some(FixedPoint {
                 location: current,
@@ -120,15 +120,8 @@ pub fn find_fixed_point(
 
 /// Analyze stability around a known fixed point.
 /// Computes eigenvalues and classifies directions.
-pub fn analyze_stability(
-    flow_eq: &dyn FlowEquation,
-    fixed_point: &[f64],
-) -> FixedPoint {
-    let jac = linalg::jacobian(
-        &|p| flow_eq.flow_step(p, 0),
-        fixed_point,
-        1e-7,
-    );
+pub fn analyze_stability(flow_eq: &dyn FlowEquation, fixed_point: &[f64]) -> FixedPoint {
+    let jac = linalg::jacobian(&|p| flow_eq.flow_step(p, 0), fixed_point, 1e-7);
     let n = jac.len();
     let mut sym_jac = jac.clone();
     for i in 0..n {
@@ -152,11 +145,7 @@ pub fn analyze_stability(
 }
 
 /// Test if a given parameter vector is near a fixed point.
-pub fn is_near_fixed_point(
-    flow_eq: &dyn FlowEquation,
-    params: &[f64],
-    tolerance: f64,
-) -> bool {
+pub fn is_near_fixed_point(flow_eq: &dyn FlowEquation, params: &[f64], tolerance: f64) -> bool {
     let next = flow_eq.flow_step(params, 0);
     let delta: f64 = next
         .iter()
@@ -198,7 +187,11 @@ mod tests {
         let flow_eq = GaussianFlow::new(3, 2.0);
         let fp = analyze_stability(&flow_eq, &[0.0, 0.0]);
         // Both eigenvalues should be > 1 (r: b^2=4, u: b^(4-d)=b^1=2)
-        let max_eigenvalue = fp.eigenvalues.iter().cloned().fold(f64::NEG_INFINITY, f64::max);
+        let max_eigenvalue = fp
+            .eigenvalues
+            .iter()
+            .cloned()
+            .fold(f64::NEG_INFINITY, f64::max);
         assert!(max_eigenvalue > 1.0);
         assert!(fp.n_relevant() >= 1);
     }

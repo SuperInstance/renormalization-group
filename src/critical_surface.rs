@@ -4,8 +4,8 @@
 //! (ordered/disordered/critical). The critical surface has codimension
 //! equal to the number of relevant operators at the critical fixed point.
 
+use crate::fixed_point::{analyze_stability, FixedPoint};
 use crate::flow::FlowEquation;
-use crate::fixed_point::{FixedPoint, analyze_stability};
 use serde::{Deserialize, Serialize};
 
 /// A fleet phase.

@@ -35,7 +35,10 @@ pub struct UniversalityClass {
 impl UniversalityClass {
     /// Get a critical exponent by name.
     pub fn exponent(&self, name: &str) -> Option<f64> {
-        self.exponents.iter().find(|e| e.name == name).map(|e| e.value)
+        self.exponents
+            .iter()
+            .find(|e| e.name == name)
+            .map(|e| e.value)
     }
 
     /// Check if two universality classes are the same by comparing exponents.

@@ -114,7 +114,9 @@ impl BlockTransform {
             let pb = &agents[b].position;
             // Lexicographic comparison
             for i in 0..pa.len().min(pb.len()) {
-                let cmp = pa[i].partial_cmp(&pb[i]).unwrap_or(std::cmp::Ordering::Equal);
+                let cmp = pa[i]
+                    .partial_cmp(&pb[i])
+                    .unwrap_or(std::cmp::Ordering::Equal);
                 if cmp != std::cmp::Ordering::Equal {
                     return cmp;
                 }
@@ -134,7 +136,8 @@ impl BlockTransform {
             let count = end - i;
             let block_agents: Vec<usize> = (i..end).map(|j| sorted_agents[j].id).collect();
 
-            let mean_belief: f64 = (i..end).map(|j| sorted_agents[j].belief).sum::<f64>() / count as f64;
+            let mean_belief: f64 =
+                (i..end).map(|j| sorted_agents[j].belief).sum::<f64>() / count as f64;
             let agg_constraint: f64 = (i..end).map(|j| sorted_agents[j].constraint).sum();
 
             let ndim = sorted_agents[i].position.len();

@@ -26,10 +26,9 @@ pub use critical_surface::*;
 pub use fixed_point::*;
 pub use flow::*;
 pub use scaling::{
-    scaling_collapse, finite_size_order_parameter, finite_size_susceptibility,
-    finite_size_correlation_length, binder_cumulant, verify_hyperscaling,
-    find_tc_from_crossing, correlation_function, extract_correlation_length,
-    ScalingResult,
+    binder_cumulant, correlation_function, extract_correlation_length, find_tc_from_crossing,
+    finite_size_correlation_length, finite_size_order_parameter, finite_size_susceptibility,
+    scaling_collapse, verify_hyperscaling, ScalingResult,
 };
 pub use universality::*;
 
@@ -173,18 +172,18 @@ pub mod linalg {
         }
 
         let mut eigenvals: Vec<f64> = (0..n).map(|i| a[i][i]).collect();
-        eigenvals.sort_by(|a, b| b.abs().partial_cmp(&a.abs()).unwrap_or(std::cmp::Ordering::Equal));
+        eigenvals.sort_by(|a, b| {
+            b.abs()
+                .partial_cmp(&a.abs())
+                .unwrap_or(std::cmp::Ordering::Equal)
+        });
         eigenvals
     }
 
     /// Compute the Jacobian of a vector function numerically.
     /// `f` takes a parameter vector and returns a vector of the same dimension.
     /// Uses central differences with step size `h`.
-    pub fn jacobian(
-        f: &dyn Fn(&[f64]) -> Vec<f64>,
-        x: &[f64],
-        h: f64,
-    ) -> Vec<Vec<f64>> {
+    pub fn jacobian(f: &dyn Fn(&[f64]) -> Vec<f64>, x: &[f64], h: f64) -> Vec<Vec<f64>> {
         let n = x.len();
         let fx = f(x);
         let m = fx.len();
@@ -218,9 +217,7 @@ pub mod linalg {
         }
         let m = a.len();
         let n = a[0].len();
-        (0..n)
-            .map(|j| (0..m).map(|i| a[i][j]).collect())
-            .collect()
+        (0..n).map(|j| (0..m).map(|i| a[i][j]).collect()).collect()
     }
 }
 
@@ -239,7 +236,11 @@ mod tests {
 
     #[test]
     fn test_gaussian_solve_3x3() {
-        let a = vec![vec![2.0, 1.0, -1.0], vec![-3.0, -1.0, 2.0], vec![-2.0, 1.0, 2.0]];
+        let a = vec![
+            vec![2.0, 1.0, -1.0],
+            vec![-3.0, -1.0, 2.0],
+            vec![-2.0, 1.0, 2.0],
+        ];
         let b = vec![8.0, -11.0, -3.0];
         let x = solve(&a, &b).unwrap();
         assert!((x[0] - 2.0).abs() < 1e-10);

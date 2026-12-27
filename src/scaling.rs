@@ -80,22 +80,14 @@ pub fn scaling_collapse(
 
 /// Compute the finite-size scaling form of the order parameter.
 /// M(L) ~ L^(-β/ν) at criticality.
-pub fn finite_size_order_parameter(
-    system_size: usize,
-    beta: f64,
-    nu: f64,
-) -> f64 {
+pub fn finite_size_order_parameter(system_size: usize, beta: f64, nu: f64) -> f64 {
     let l = system_size as f64;
     l.powf(-beta / nu)
 }
 
 /// Compute the finite-size scaling form of the susceptibility.
 /// χ(L) ~ L^(γ/ν) at criticality.
-pub fn finite_size_susceptibility(
-    system_size: usize,
-    gamma: f64,
-    nu: f64,
-) -> f64 {
+pub fn finite_size_susceptibility(system_size: usize, gamma: f64, nu: f64) -> f64 {
     let l = system_size as f64;
     l.powf(gamma / nu)
 }
@@ -128,7 +120,10 @@ pub fn find_tc_from_crossing(
     binder_l1: &[f64],
     binder_l2: &[f64],
 ) -> Option<f64> {
-    if temperatures.len() < 2 || binder_l1.len() != temperatures.len() || binder_l2.len() != temperatures.len() {
+    if temperatures.len() < 2
+        || binder_l1.len() != temperatures.len()
+        || binder_l2.len() != temperatures.len()
+    {
         return None;
     }
 
@@ -165,7 +160,11 @@ pub fn correlation_function(spins: &[f64], max_r: usize) -> Vec<f64> {
             sum += spins[i] * spins[i + r];
             count += 1;
         }
-        let c = if count > 0 { sum / count as f64 - mean * mean } else { 0.0 };
+        let c = if count > 0 {
+            sum / count as f64 - mean * mean
+        } else {
+            0.0
+        };
         corr.push(c);
     }
     corr
@@ -278,7 +277,9 @@ mod tests {
 
     #[test]
     fn test_correlation_function_alternating() {
-        let spins: Vec<f64> = (0..100).map(|i| if i % 2 == 0 { 1.0 } else { -1.0 }).collect();
+        let spins: Vec<f64> = (0..100)
+            .map(|i| if i % 2 == 0 { 1.0 } else { -1.0 })
+            .collect();
         let corr = correlation_function(&spins, 5);
         // C(1) should be negative (anticorrelated)
         assert!(corr[1] < 0.0);
@@ -292,7 +293,7 @@ mod tests {
         let temps = vec![0.8, 0.9, 1.0, 1.1, 1.2];
         let binder_l1 = vec![0.3, 0.45, 0.55, 0.65, 0.75]; // increasing
         let binder_l2 = vec![0.7, 0.55, 0.45, 0.35, 0.25]; // decreasing
-        // They cross between T=0.9 and T=1.0
+                                                           // They cross between T=0.9 and T=1.0
         let tc = find_tc_from_crossing(&temps, &binder_l1, &binder_l2);
         assert!(tc.is_some());
         let tc = tc.unwrap();

@@ -179,10 +179,7 @@ impl RGFlow {
 
     /// Compute the stability matrix (Jacobian of the flow equation)
     /// at the current parameter values.
-    pub fn stability_matrix(
-        &self,
-        flow_eq: &dyn FlowEquation,
-    ) -> Vec<Vec<f64>> {
+    pub fn stability_matrix(&self, flow_eq: &dyn FlowEquation) -> Vec<Vec<f64>> {
         linalg::jacobian(
             &|p| flow_eq.flow_step(p, self.scale),
             &self.parameters,
