@@ -55,7 +55,9 @@ impl Ising1DFlow {
 
 impl FlowEquation for Ising1DFlow {
     fn flow_step(&self, params: &[f64], _scale: usize) -> Vec<f64> {
-        let k = params[0];
+        let Some(&k) = params.first() else {
+            return vec![f64::NAN; 2];
+        };
         // K' = atanh(tanh(K)^2) for b=2 decimation
         let tanh_k = k.tanh();
         let new_k = tanh_k * tanh_k;
@@ -96,10 +98,15 @@ impl GaussianFlow {
 
 impl FlowEquation for GaussianFlow {
     fn flow_step(&self, params: &[f64], _scale: usize) -> Vec<f64> {
-        let r = params[0];
+        let Some(&r) = params.first() else {
+            return vec![f64::NAN; 2];
+        };
         let u = if params.len() > 1 { params[1] } else { 0.0 };
         let r_prime = self.b * self.b * r;
-        let u_prime = self.b.powi(4 - self.d as i32) * u;
+        let u_prime = self
+            .b
+            .powi(4_i32.saturating_sub(i32::try_from(self.d).unwrap_or(i32::MAX)))
+            * u;
         vec![r_prime, u_prime]
     }
 
@@ -130,8 +137,9 @@ impl WilsonFisherFlow {
 
 impl FlowEquation for WilsonFisherFlow {
     fn flow_step(&self, params: &[f64], _scale: usize) -> Vec<f64> {
-        let r = params[0];
-        let u = params[1];
+        let &[r, u, ..] = params else {
+            return vec![f64::NAN; 2];
+        };
         let epsilon = 4.0 - self.d;
         let pi2 = std::f64::consts::PI * std::f64::consts::PI;
 
@@ -157,7 +165,7 @@ impl RGFlow {
 
     /// Evolve the flow for `n_steps` steps.
     pub fn evolve(&mut self, flow_eq: &dyn FlowEquation, n_steps: usize) -> Vec<FlowStep> {
-        let mut trajectory = Vec::with_capacity(n_steps);
+        let mut trajectory = Vec::with_capacity(n_steps.min(1 << 20));
         for _ in 0..n_steps {
             let old_params = self.parameters.clone();
             let new_params = flow_eq.flow_step(&self.parameters, self.scale);
@@ -199,7 +207,7 @@ pub fn flow_length(trajectory: &[FlowStep]) -> f64 {
 /// Check if a trajectory has converged (delta < tolerance for last steps).
 pub fn has_converged(trajectory: &[FlowStep], tolerance: f64, n_check: usize) -> bool {
     let n = trajectory.len();
-    if n < n_check {
+    if n_check == 0 || n < n_check {
         return false;
     }
     trajectory[(n - n_check)..]

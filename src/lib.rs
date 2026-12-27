@@ -34,6 +34,7 @@ pub use universality::*;
 
 /// Gaussian elimination solver for dense linear algebra.
 /// Implemented from scratch with no external math dependencies.
+#[allow(clippy::needless_range_loop)] // index form reads as the textbook algorithm
 pub mod linalg {
     /// Solve a linear system Ax = b via Gaussian elimination with partial pivoting.
     /// Returns `None` if the system is singular.
@@ -216,7 +217,7 @@ pub mod linalg {
             return vec![];
         }
         let m = a.len();
-        let n = a[0].len();
+        let n = a.iter().map(Vec::len).min().unwrap_or(0);
         (0..n).map(|j| (0..m).map(|i| a[i][j]).collect()).collect()
     }
 }
@@ -266,3 +267,7 @@ mod tests {
         assert!((eigs[1] - e1).abs() < 0.01 || (eigs[1] - e2).abs() < 0.01);
     }
 }
+
+#[cfg(doctest)]
+#[doc = include_str!("../README.md")]
+struct ReadmeDoctests;

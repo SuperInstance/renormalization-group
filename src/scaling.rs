@@ -147,7 +147,7 @@ pub fn find_tc_from_crossing(
 pub fn correlation_function(spins: &[f64], max_r: usize) -> Vec<f64> {
     let n = spins.len();
     let mean: f64 = spins.iter().sum::<f64>() / n as f64;
-    let mut corr = Vec::with_capacity(max_r);
+    let mut corr = Vec::with_capacity(max_r.min(1 << 20));
 
     for r in 0..max_r {
         if r >= n {

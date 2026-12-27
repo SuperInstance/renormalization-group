@@ -28,9 +28,11 @@ impl FixedPoint {
             return DirectionClass::Marginal;
         }
         let ev = self.eigenvalues[index];
-        if ev > 1.0 + 1e-6 {
+        if ev.is_nan() {
+            DirectionClass::Unknown
+        } else if ev.abs() > 1.0 + 1e-6 {
             DirectionClass::Relevant
-        } else if ev < 1.0 - 1e-6 {
+        } else if ev.abs() < 1.0 - 1e-6 {
             DirectionClass::Irrelevant
         } else {
             DirectionClass::Marginal
@@ -41,7 +43,7 @@ impl FixedPoint {
     pub fn n_relevant(&self) -> usize {
         self.eigenvalues
             .iter()
-            .filter(|&&ev| ev > 1.0 + 1e-6)
+            .filter(|&&ev| ev.abs() > 1.0 + 1e-6)
             .count()
     }
 
@@ -49,7 +51,7 @@ impl FixedPoint {
     pub fn n_irrelevant(&self) -> usize {
         self.eigenvalues
             .iter()
-            .filter(|&&ev| ev < 1.0 - 1e-6)
+            .filter(|&&ev| ev.abs() < 1.0 - 1e-6)
             .count()
     }
 
@@ -69,6 +71,8 @@ pub enum DirectionClass {
     Irrelevant,
     /// Eigenvalue ≈ 1: needs higher-order analysis
     Marginal,
+    /// The eigenvalue could not be computed.
+    Unknown,
 }
 
 /// Find a fixed point by iterating the flow equation.
@@ -90,28 +94,11 @@ pub fn find_fixed_point(
             .sum::<f64>()
             .sqrt();
 
+        if next.len() != current.len() {
+            return None;
+        }
         if delta < tolerance {
-            // Found fixed point; compute stability matrix
-            let jac = linalg::jacobian(&|p| flow_eq.flow_step(p, 0), &current, 1e-7);
-            // Symmetrize for eigenvalue computation
-            let n = jac.len();
-            let mut sym_jac = jac.clone();
-            for i in 0..n {
-                for j in 0..n {
-                    sym_jac[i][j] = 0.5 * (jac[i][j] + jac.get(j).map(|r| r[i]).unwrap_or(0.0));
-                    sym_jac[j][i] = sym_jac[i][j];
-                }
-            }
-            let eigenvalues = linalg::eigenvalues_symmetric(&sym_jac);
-            let stable: Vec<bool> = eigenvalues.iter().map(|&ev| ev.abs() < 1.0).collect();
-            let param_names = (0..current.len()).map(|i| format!("param_{}", i)).collect();
-
-            return Some(FixedPoint {
-                location: current,
-                eigenvalues,
-                stable,
-                param_names,
-            });
+            return Some(analyze_stability(flow_eq, &current));
         }
         current = next;
     }
@@ -122,15 +109,7 @@ pub fn find_fixed_point(
 /// Computes eigenvalues and classifies directions.
 pub fn analyze_stability(flow_eq: &dyn FlowEquation, fixed_point: &[f64]) -> FixedPoint {
     let jac = linalg::jacobian(&|p| flow_eq.flow_step(p, 0), fixed_point, 1e-7);
-    let n = jac.len();
-    let mut sym_jac = jac.clone();
-    for i in 0..n {
-        for j in 0..n {
-            sym_jac[i][j] = 0.5 * (jac[i][j] + jac.get(j).map(|r| r[i]).unwrap_or(0.0));
-            sym_jac[j][i] = sym_jac[i][j];
-        }
-    }
-    let eigenvalues = linalg::eigenvalues_symmetric(&sym_jac);
+    let eigenvalues = jacobian_eigenvalues(&jac, fixed_point.len());
     let stable: Vec<bool> = eigenvalues.iter().map(|&ev| ev.abs() < 1.0).collect();
     let param_names = (0..fixed_point.len())
         .map(|i| format!("param_{}", i))
@@ -144,9 +123,53 @@ pub fn analyze_stability(flow_eq: &dyn FlowEquation, fixed_point: &[f64]) -> Fix
     }
 }
 
+/// Eigenvalues of the linearised flow.
+///
+/// - Triangular Jacobian: the diagonal, so eigenvalue `i` goes with parameter `i`.
+/// - Otherwise 2x2 or symmetric: ordered by size, and tied to no one parameter.
+///   A complex pair is given as its modulus, twice.
+/// - Anything else, or a Jacobian that is not square and finite: NaN.
+fn jacobian_eigenvalues(jac: &[Vec<f64>], n: usize) -> Vec<f64> {
+    let unknown = vec![f64::NAN; n];
+    if jac.len() != n
+        || jac
+            .iter()
+            .any(|row| row.len() != n || row.iter().any(|v| !v.is_finite()))
+    {
+        return unknown;
+    }
+    let lower_zero = (0..n).all(|i| (0..i).all(|j| jac[i][j] == 0.0));
+    let upper_zero = (0..n).all(|i| (0..i).all(|j| jac[j][i] == 0.0));
+    if lower_zero || upper_zero {
+        return (0..n).map(|i| jac[i][i]).collect();
+    }
+    if n == 2 {
+        let (a, b, c, d) = (jac[0][0], jac[0][1], jac[1][0], jac[1][1]);
+        let mid = 0.5 * (a + d);
+        let disc = 0.25 * (a - d) * (a - d) + b * c;
+        if disc < 0.0 {
+            let modulus = (a * d - b * c).abs().sqrt();
+            return vec![modulus, modulus];
+        }
+        let mut pair = vec![mid + disc.sqrt(), mid - disc.sqrt()];
+        pair.sort_by(|x, y| y.abs().total_cmp(&x.abs()));
+        return pair;
+    }
+    let symmetric = (0..n)
+        .all(|i| (0..i).all(|j| (jac[i][j] - jac[j][i]).abs() <= 1e-6 * (1.0 + jac[i][j].abs())));
+    if symmetric {
+        linalg::eigenvalues_symmetric(jac)
+    } else {
+        unknown
+    }
+}
+
 /// Test if a given parameter vector is near a fixed point.
 pub fn is_near_fixed_point(flow_eq: &dyn FlowEquation, params: &[f64], tolerance: f64) -> bool {
     let next = flow_eq.flow_step(params, 0);
+    if next.len() != params.len() {
+        return false;
+    }
     let delta: f64 = next
         .iter()
         .zip(params.iter())

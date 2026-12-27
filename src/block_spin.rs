@@ -89,7 +89,12 @@ impl BlockTransform {
 
             let ndim = agents[i].position.len();
             let center: Vec<f64> = (0..ndim)
-                .map(|d| (i..end).map(|j| agents[j].position[d]).sum::<f64>() / count as f64)
+                .map(|d| {
+                    (i..end)
+                        .map(|j| agents[j].position.get(d).copied().unwrap_or(f64::NAN))
+                        .sum::<f64>()
+                        / count as f64
+                })
                 .collect();
 
             blocks.push(Block {
@@ -114,9 +119,7 @@ impl BlockTransform {
             let pb = &agents[b].position;
             // Lexicographic comparison
             for i in 0..pa.len().min(pb.len()) {
-                let cmp = pa[i]
-                    .partial_cmp(&pb[i])
-                    .unwrap_or(std::cmp::Ordering::Equal);
+                let cmp = pa[i].total_cmp(&pb[i]);
                 if cmp != std::cmp::Ordering::Equal {
                     return cmp;
                 }
@@ -142,7 +145,18 @@ impl BlockTransform {
 
             let ndim = sorted_agents[i].position.len();
             let center: Vec<f64> = (0..ndim)
-                .map(|d| (i..end).map(|j| sorted_agents[j].position[d]).sum::<f64>() / count as f64)
+                .map(|d| {
+                    (i..end)
+                        .map(|j| {
+                            sorted_agents[j]
+                                .position
+                                .get(d)
+                                .copied()
+                                .unwrap_or(f64::NAN)
+                        })
+                        .sum::<f64>()
+                        / count as f64
+                })
                 .collect();
 
             blocks.push(Block {
@@ -173,12 +187,23 @@ impl BlockTransform {
 
             let mean_belief: f64 = (i..end).map(|j| agents[j].belief).sum::<f64>() / count as f64;
             // Majority rule: block spin is ±1
-            let block_spin = if mean_belief >= 0.0 { 1.0 } else { -1.0 };
+            let block_spin = if mean_belief.is_nan() {
+                f64::NAN
+            } else if mean_belief >= 0.0 {
+                1.0
+            } else {
+                -1.0
+            };
             let agg_constraint: f64 = (i..end).map(|j| agents[j].constraint).sum();
 
             let ndim = agents[i].position.len();
             let center: Vec<f64> = (0..ndim)
-                .map(|d| (i..end).map(|j| agents[j].position[d]).sum::<f64>() / count as f64)
+                .map(|d| {
+                    (i..end)
+                        .map(|j| agents[j].position.get(d).copied().unwrap_or(f64::NAN))
+                        .sum::<f64>()
+                        / count as f64
+                })
                 .collect();
 
             blocks.push(Block {
