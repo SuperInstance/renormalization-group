@@ -4,8 +4,8 @@
 //! (ordered/disordered/critical). The critical surface has codimension
 //! equal to the number of relevant operators at the critical fixed point.
 
+use crate::fixed_point::{analyze_stability, is_near_fixed_point, FixedPoint};
 use crate::flow::FlowEquation;
-use crate::fixed_point::{FixedPoint, analyze_stability};
 use serde::{Deserialize, Serialize};
 
 /// A fleet phase.
@@ -15,8 +15,10 @@ pub enum FleetPhase {
     Ordered,
     /// Disordered phase: agents are random
     Disordered,
-    /// Critical: on the boundary between phases
+    /// Critical: neither diverged nor vanished within the steps taken
     Critical,
+    /// The parameters are NaN.
+    Unknown,
 }
 
 /// A critical surface (manifold) in parameter space.
@@ -55,6 +57,10 @@ pub fn determine_phase(
     // Flow for n_steps
     for _ in 0..n_steps {
         current = flow_eq.flow_step(&current, 0);
+        // Diverged: further steps only risk overflowing to NaN.
+        if current.iter().map(|x| x * x).sum::<f64>().sqrt() > 1e10 {
+            break;
+        }
     }
 
     // Check if the flow diverged (ordered) or went to zero (disordered)
@@ -65,7 +71,9 @@ pub fn determine_phase(
         magnitude
     };
 
-    let phase = if magnitude > 1e10 {
+    let phase = if magnitude.is_nan() {
+        FleetPhase::Unknown
+    } else if magnitude > 1e10 {
         FleetPhase::Ordered
     } else if magnitude < 1e-3 {
         FleetPhase::Disordered
@@ -91,11 +99,15 @@ pub fn compute_critical_surface(
     CriticalSurface {
         codimension: fp.n_relevant(),
         fixed_point: fp.clone(),
-        description: format!(
-            "Critical surface with codimension {} at {:?}",
-            fp.n_relevant(),
-            fixed_point_location
-        ),
+        description: if fp.eigenvalues.iter().any(|ev| ev.is_nan()) {
+            format!("Codimension not known at {:?}", fixed_point_location)
+        } else {
+            format!(
+                "Critical surface with codimension {} at {:?}",
+                fp.n_relevant(),
+                fixed_point_location
+            )
+        },
     }
 }
 
@@ -110,28 +122,46 @@ pub fn find_critical_point(
     tolerance: f64,
     max_iter: usize,
 ) -> Vec<f64> {
+    let dim = ordered_params.len();
+    let unknown = vec![f64::NAN; dim];
+    if disordered_params.len() != dim {
+        return unknown;
+    }
+    // A point still undecided after `n_steps` is followed for longer.
+    let phase_of = |p: &[f64]| {
+        let first = determine_phase(flow_eq, p, order_param_index, n_steps).phase;
+        if first == FleetPhase::Critical {
+            let longer = n_steps.max(10_000);
+            determine_phase(flow_eq, p, order_param_index, longer).phase
+        } else {
+            first
+        }
+    };
     let mut lo = ordered_params.to_vec();
     let mut hi = disordered_params.to_vec();
-    let dim = lo.len();
 
     for _ in 0..max_iter {
         let mid: Vec<f64> = (0..dim).map(|i| 0.5 * (lo[i] + hi[i])).collect();
-        let mut hi_diff = 0.0;
-        for i in 0..dim {
-            hi_diff += (hi[i] - lo[i]).powi(2);
-        }
-        if hi_diff.sqrt() < tolerance {
-            return mid;
+        let width: f64 = (0..dim)
+            .map(|i| (hi[i] - lo[i]).powi(2))
+            .sum::<f64>()
+            .sqrt();
+        if width < tolerance {
+            // Only a point between the two phases is a critical point.
+            let bracketed =
+                phase_of(&lo) == FleetPhase::Ordered && phase_of(&hi) == FleetPhase::Disordered;
+            return if bracketed { mid } else { unknown };
         }
 
-        let result = determine_phase(flow_eq, &mid, order_param_index, n_steps);
-        match result.phase {
+        match phase_of(&mid) {
             FleetPhase::Ordered => lo = mid,
             FleetPhase::Disordered => hi = mid,
-            FleetPhase::Critical => return mid,
+            // Never leaves: a critical point only if it does not move at all.
+            FleetPhase::Critical if is_near_fixed_point(flow_eq, &mid, tolerance) => return mid,
+            _ => return unknown,
         }
     }
-    (0..dim).map(|i| 0.5 * (lo[i] + hi[i])).collect()
+    unknown
 }
 
 #[cfg(test)]

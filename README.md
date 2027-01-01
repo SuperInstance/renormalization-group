@@ -68,6 +68,7 @@ Linearize the RG flow around fixed points. Eigenvalues of the linearized flow de
 
 ```rust
 use renormalization_group::fixed_point::*;
+use renormalization_group::flow::*;
 
 let flow_eq = GaussianFlow::new(3, 2.0);
 let fp = analyze_stability(&flow_eq, &[0.0, 0.0]);
@@ -81,9 +82,10 @@ Identify critical manifolds separating fleet phases (ordered/disordered/critical
 
 ```rust
 use renormalization_group::critical_surface::*;
+use renormalization_group::flow::*;
 
 let flow_eq = GaussianFlow::new(3, 2.0);
-let result = determine_phase(&flow_eq, &[0.01, 0.0], 0, 30);
+let result = determine_phase(&flow_eq, &[0.0, 0.0], 0, 30);
 assert_eq!(result.phase, FleetPhase::Disordered);
 ```
 
@@ -111,6 +113,13 @@ Critical exponents, scaling collapse, and finite-size corrections for bounded fl
 ```rust
 use renormalization_group::scaling::*;
 
+let temperatures = [2.0, 2.5];
+let susceptibilities = [10.0, 5.0];
+let system_sizes = [16, 16];
+let (tc, nu, gamma_over_nu) = (2.269, 1.0, 1.75);
+let temps = [2.0, 2.5];
+let (binder_l1, binder_l2) = ([0.6, 0.2], [0.65, 0.1]);
+
 // Scaling collapse for susceptibility data
 let result = scaling_collapse(
     &temperatures, &susceptibilities, &system_sizes,
@@ -121,9 +130,13 @@ let result = scaling_collapse(
 let tc = find_tc_from_crossing(&temps, &binder_l1, &binder_l2);
 ```
 
+## Limits
+
+Eigenvalues are computed for triangular, 2x2 and symmetric Jacobians; other cases give NaN ("not known"). `classify_direction(i)` refers to parameter `i` only when the Jacobian is triangular. `find_critical_point` returns NaN unless it ends between an ordered and a disordered point (or on a fixed point).
+
 ## Core Types
 
-```rust
+```rust,ignore
 struct BlockTransform { scale: usize, block_size: usize }
 struct RGFlow { parameters: Vec<f64>, scale: usize }
 struct FixedPoint { location: Vec<f64>, eigenvalues: Vec<f64>, stable: Vec<bool> }
@@ -139,12 +152,18 @@ All matrix operations (Gaussian elimination, Jacobi eigenvalue algorithm, numeri
 
 ```toml
 [dependencies]
-renormalization-group = "0.1"
+renormalization-group = "0.2"
 ```
+
+Published versions are listed on crates.io (see crates.io).
+
+## Version history
+
+See [CHANGELOG.md](CHANGELOG.md).
 
 ## Testing
 
-61 tests covering:
+The tests cover:
 - Block transformation reduces agent count by expected factor
 - Flow converges to known fixed points for simple systems
 - Relevant operators grow under RG flow
